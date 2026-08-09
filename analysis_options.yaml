@@ -32,6 +32,11 @@ linter:
     comment_references: true
     control_flow_in_finally: true
     empty_statements: true
+    # Désactivé volontairement : ce projet assigne systématiquement les
+    # champs privés via des paramètres nommés publics dans les
+    # constructeurs (injection de dépendances / mockabilité pour les
+    # tests), ce que ce lint pénaliserait à tort.
+    prefer_initializing_formals: false
 
 # Additional information about this file can be found at
 # https://dart.dev/guides/language/analysis-options
