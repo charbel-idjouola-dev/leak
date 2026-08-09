@@ -1,7 +1,7 @@
 # 📋 SUIVI DU PROJET LEAK
 
 > Fichier vivant — à consulter en premier après une pause pour reprendre sans perte de contexte.
-> Dernière mise à jour : **2026-08-09** (Phase 2 core services : crypto/pairing/logger/fcm écrits + testés)
+> Dernière mise à jour : **2026-08-09** (Phase 3 features : pairing/messaging/settings UI+Bloc + navigation écrits + testés)
 
 ---
 
@@ -60,17 +60,51 @@ Tous les fichiers écrits, `flutter analyze` = 0 issue, `flutter test test/unit/
 - `PairingManager.startPairing()` / `completePairing()` retournent des **records Dart** (`({identity, qrData})`) — le Bloc de la feature pairing (Phase 3) devra mapper ça vers les entités `domain/entities/paired_device.dart`.
 - `FcmService.initialize()` n'est pas unit-testée (stream statique Firebase) — prévoir un test manuel sur device une fois `google-services.json` en place.
 
-**Prochaine étape immédiate au retour** : démarrer Phase 3 (Feature Pairing UI + Bloc), en s'appuyant sur `PairingManager` déjà écrit et testé dans `lib/core/pairing/`.
-
 ---
 
-## ⬜ PHASE 3 — Features Principales — **PAS COMMENCÉE**
+## ✅ PHASE 3 — Features Principales — **TERMINÉE**
 
-- [ ] Feature Pairing (UI + Bloc) : `pairing_page.dart`, `qr_scanner_page.dart`, `pairing_bloc.dart` + usecases
-- [ ] Feature Messaging (UI + Bloc) : `send_message_page.dart`, `message_received_page.dart`, `message_popup.dart` (FLAG_SECURE, timer 60s), `messaging_bloc.dart` + usecases
-- [ ] Feature Settings : `settings_page.dart`, `auto_delete_timer_slider.dart`, `screenshot_blocker_toggle.dart`
-- [ ] Tests widget (`message_popup_test.dart`, `qr_code_display_test.dart`)
-- [ ] Navigation / routing (`lib/config/routes.dart`, `service_locator.dart` GetIt)
+`flutter analyze` = 0 issue, `flutter test` = **32/32 tests passent** (24 unit + 8 widget), `dart format` appliqué.
+
+### ⚠️ Décision d'architecture importante prise pendant cette phase
+Un client mobile **ne peut jamais** appeler l'API FCM "send" directement (il faudrait embarquer une clé serveur privilégiée dans l'app — anti-pattern de sécurité explicitement interdit par le blueprint). Conséquences :
+- Le token FCM du pair est désormais **embarqué dans le QR code de pairing** (`PairingQrPayload.fcmToken`, `core/pairing/qr_code_generator.dart` + `pairing_manager.dart` mis à jour ; `startPairing()` prend maintenant `localFcmToken` en paramètre) — permet la messagerie sans backend pour l'échange de clé.
+- L'envoi effectif d'un message passe par `FcmRemoteDataSource` (`lib/features/messaging/data/datasources/fcm_remote_datasource.dart`) qui appelle `POST {relayBaseUrl}/api/send-message` — **ce relais (Phase 4) doit être déployé pour que l'envoi fonctionne réellement**. Le code compile et est testé, mais `sendMessage()` échouera tant que la Phase 4 n'est pas faite (URL par défaut `http://localhost:3000`, configurable via `--dart-define=RELAY_BASE_URL=...`).
+
+### Feature Pairing
+- [x] Domain : `entities/paired_device.dart`, `repositories/pairing_repository.dart`, usecases `generate_pairing_code`/`validate_pairing`/`get_paired_device`
+- [x] Data : `datasources/pairing_local_datasource.dart` (wrap `PairingManager`+`FcmService`), `repositories/pairing_repository_impl.dart`
+- [x] Presentation : `pairing_bloc.dart`/`pairing_event.dart`/`pairing_state.dart` (états `PairingInitial`→`GeneratingCode`→`QrCodeGenerated`→`WaitingValidation`→`PairingSuccess`/`PairingError`), widgets `qr_code_display.dart`/`fingerprint_badge.dart`, pages `pairing_page.dart`/`qr_scanner_page.dart` (via `mobile_scanner`)
+- [x] Le fingerprint reste calculé **par device sur sa propre clé publique** (pas combiné A+B), confirmation manuelle utilisateur via `ConfirmPairingEvent` avant `PairingSuccess`
+- [x] `PairingBloc` prend un callback `RegisterPeerSecret` (typedef) pour notifier la feature Messaging sans import croisé direct — câblé dans `service_locator.dart`
+
+### Feature Messaging
+- [x] Domain : `entities/message.dart`, `repositories/messaging_repository.dart`, usecases `send_message`/`receive_message`/`auto_delete_message`
+- [x] Data : `models/message_payload.dart` (format wire FCM), `datasources/fcm_remote_datasource.dart` (relais), `datasources/message_local_datasource.dart` (RAM only, possède et construit son propre `NotificationHandler` en interne pour éviter une dépendance circulaire), `repositories/messaging_repository_impl.dart`
+- [x] **Décision** : pas de `message_model.dart` séparé (structure.txt le prévoyait) — aurait été une pure duplication de l'entité domaine sans besoin de sérialisation réelle ; simplification volontaire
+- [x] Presentation : `messaging_bloc.dart` (écoute `incomingMessages`/`expiredMessageIds` en continu), widgets `message_input_field.dart`/`send_status_indicator.dart`/`ephemeral_timer.dart`/`message_popup.dart` (FLAG_SECURE), pages `send_message_page.dart`/`message_received_page.dart`
+- [x] Limite connue documentée dans le code : `message_local_datasource.dart` ne garde qu'**un message actif par expéditeur** (mapping sender→dernier id) — suffisant pour le modèle "popup one-shot" actuel, à revoir si on veut une boîte de réception multi-messages
+
+### FLAG_SECURE (anti-capture d'écran)
+- [x] `lib/shared/utils/screen_security_service.dart` — MethodChannel `leak/screen_security`
+- [x] `android/app/.../MainActivity.kt` — implémentation native (`FLAG_SECURE` set/clear)
+- [x] Branché dans `message_popup.dart` (enable au mount, disable au dismount)
+- ⚠️ **iOS n'a pas d'équivalent** : aucune API ne permet de bloquer une capture d'écran (seulement de la détecter après coup) — `enable()`/`disable()` sont des no-op sur iOS, limitation Apple documentée dans le code, pas un bug
+
+### Feature Settings
+- [x] Volontairement minimale (pas de bloc ni de couche data — structure.txt n'en prévoit pas) : `AppSettings` + `SettingsStore` (RAM only) + `UpdateSettings` dans un seul fichier `update_settings.dart`
+- [x] Widgets `auto_delete_timer_slider.dart` (30-120s) / `screenshot_blocker_toggle.dart`, page `settings_page.dart`
+
+### Config & navigation
+- [x] `lib/config/env_config.dart` — `relayBaseUrl` (pas de secrets)
+- [x] `lib/config/service_locator.dart` — GetIt, tout le graphe de dépendances câblé (core → data → domain → bloc), `PairingBloc`/`MessagingBloc` en singletons pour survivre à la navigation
+- [x] `lib/config/routes.dart` — routes nommées `/` (pairing) et `/settings` ; `SendMessagePage` atteinte via push direct (nécessite l'argument `PairedDevice`, pas compatible route nommée simple)
+- [x] `lib/main.dart` réécrit (l'ancien scaffold compteur Flutter a été supprimé) — `Firebase.initializeApp()` entouré d'un try/catch (Firebase pas encore configuré, voir plus haut) ; popup de message affiché en overlay `Stack` au-dessus de l'écran courant via `MaterialApp.builder`, pour recevoir un message à tout moment quel que soit l'écran actif
+- [x] `test/widget_test.dart` (scaffold counter par défaut) supprimé — obsolète, remplacé par `test/widget/message_popup_test.dart` (5 tests, mock du MethodChannel FLAG_SECURE) et `test/widget/qr_code_display_test.dart` (3 tests)
+
+**⚠️ Rappel** : `flutter run` ne démarrera pas complètement tant que Firebase n'est pas configuré (`FcmService` appelle `FirebaseMessaging.instance` en interne) et que le SDK Android cmdline-tools n'est pas installé pour la compilation native. Le code lui-même est complet, testé et analysé sans erreur.
+
+**Prochaine étape immédiate au retour** : Phase 4 (backend relais Node.js/Redis) pour rendre l'envoi de message réellement fonctionnel, OU finaliser Firebase + Android SDK pour tester Phases 1-3 sur device/émulateur.
 
 ## ⬜ PHASE 4 — Backend optionnel (Node.js relay FCM) — **PAS COMMENCÉE**
 

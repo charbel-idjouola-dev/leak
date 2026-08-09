@@ -28,11 +28,13 @@ class PairingHandshakeResult {
   PairingHandshakeResult({
     required this.remoteDeviceId,
     required this.remoteFingerprint,
+    required this.remoteFcmToken,
     required this.sharedSecret,
   });
 
   final String remoteDeviceId;
   final String remoteFingerprint;
+  final String remoteFcmToken;
   final SecretKey sharedSecret;
 }
 
@@ -65,9 +67,11 @@ class PairingManager {
   final Uuid _uuidGenerator;
 
   /// Generates a fresh device identity and the QR payload to display
-  /// for the peer to scan.
-  Future<({LocalPairingIdentity identity, String qrData})>
-  startPairing() async {
+  /// for the peer to scan. [localFcmToken] is embedded in the payload
+  /// so the peer can message this device without any backend relay.
+  Future<({LocalPairingIdentity identity, String qrData})> startPairing(
+    String localFcmToken,
+  ) async {
     final deviceId = _uuidGenerator.v4();
     final keyPair = await _encryptionService.generateKeyPair();
     final publicKey = await keyPair.extractPublicKey();
@@ -86,6 +90,7 @@ class PairingManager {
         deviceId: deviceId,
         publicKey: base64Encode(publicKey.bytes),
         fingerprint: fingerprint,
+        fcmToken: localFcmToken,
       ),
     );
 
@@ -125,6 +130,7 @@ class PairingManager {
     return PairingHandshakeResult(
       remoteDeviceId: payload.deviceId,
       remoteFingerprint: payload.fingerprint,
+      remoteFcmToken: payload.fcmToken,
       sharedSecret: sharedSecret,
     );
   }
