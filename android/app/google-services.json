@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "598974907383",
+    "project_id": "my-leak-liliyagami",
+    "storage_bucket": "my-leak-liliyagami.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:598974907383:android:b764c2ae202f39d74724f2",
+        "android_client_info": {
+          "package_name": "com.leak.app.leak"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD52Va7DV2dSAlmcBZ6M5WgsCByHAGx8O8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:598974907383:android:b77412545f5e51904724f2",
+        "android_client_info": {
+          "package_name": "com.leak.app.leak.dev"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD52Va7DV2dSAlmcBZ6M5WgsCByHAGx8O8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

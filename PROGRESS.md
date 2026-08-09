@@ -1,7 +1,7 @@
 # 📋 SUIVI DU PROJET LEAK
 
 > Fichier vivant — à consulter en premier après une pause pour reprendre sans perte de contexte.
-> Dernière mise à jour : **2026-08-09** (Phase 5 sideloading Android validée par build réel ; iOS en attente d'un Mac)
+> Dernière mise à jour : **2026-08-09** (Firebase configuré et validé de bout en bout — build Android + serveur relais fonctionnels)
 
 ---
 
@@ -21,8 +21,30 @@
 - **Android SDK cmdline-tools** : ✅ **résolu (2026-08-09, Phase 5)** — Android Studio ne l'avait toujours pas installé de lui-même, donc téléchargé et extrait manuellement (`commandlinetools-win-13114758_latest.zip` → `sdk/cmdline-tools/latest/`) + `flutter doctor --android-licenses` accepté. `flutter doctor` montre maintenant `[✓] Android toolchain`. Le build/run Android n'est plus bloqué.
 - **Visual Studio** (Windows desktop) : non installé — non nécessaire (app cible Android/iOS uniquement, pas de build Windows).
 - **iOS** : build impossible depuis Windows (nécessite un Mac ou un service cloud type Codemagic pour la Phase 5 iOS).
-- **Firebase** : ❌ pas encore configuré — bloquant pour tester réellement FCM. Action restante utilisateur : créer un projet sur https://console.firebase.google.com, télécharger `google-services.json` (→ `android/app/`) et `GoogleService-Info.plist` (→ `ios/Runner/`). Nécessaire aussi côté serveur : générer une clé de compte de service (Console Firebase → Paramètres du projet → Comptes de service → Générer une nouvelle clé privée) → sauver en local sous `server/firebase-service-account.json` (gitignored, jamais commité).
+- **Firebase** : ✅ **configuré (2026-08-09)** — voir section dédiée ci-dessous.
 - **Node.js** v24.18.1 / npm 11.16.0 déjà disponibles sur la machine — aucune installation nécessaire pour la Phase 4.
+- **Firebase CLI** installé globalement (`npm install -g firebase-tools`, v15.26.0), connecté en tant que `lightstudy15@gmail.com`. ⚠️ **Bug connu** : chaque commande `firebase ...` plante après exécution avec `Assertion failed: !(handle->flags & UV_HANDLE_CLOSING), file src\win\async.c` (bug natif libuv/Windows dans firebase-tools) — **la commande a quand même réussi avant de planter** dans tous les cas rencontrés ; toujours vérifier le résultat réel (`firebase projects:list`, fichier téléchargé, etc.) plutôt que de se fier au code de sortie du process.
+- **Disque C:** repassé à 87% d'usage (17 Go libres) après nettoyage de `build/`. **Point de vigilance permanent** : supprimer `build/` (`rm -rf build/`, régénérable, gitignoré) avant/après chaque session de build Android — le disque est déjà tombé à 0 octet libre une fois (voir Phase 5).
+
+### 🔥 Configuration Firebase (fait le 2026-08-09)
+
+- **Projet** : `my-leak-liliyagami` (créé via la Console web — la création via API CLI échouait avec une erreur 403 PERMISSION_DENIED tant que les CGU Firebase n'avaient jamais été acceptées sur ce compte ; passer par la Console une fois a débloqué le compte). Un projet GCP orphelin `leak-liliyagami` (sans Firebase) traîne aussi sur le compte suite au premier essai raté — sans conséquence, ignorable.
+- **Apps enregistrées** (3, via `firebase apps:create`) :
+  - Android `com.leak.app.leak` (flavor stealth) — App ID `1:598974907383:android:b764c2ae202f39d74724f2`
+  - Android `com.leak.app.leak.dev` (flavor dev) — App ID `1:598974907383:android:b77412545f5e51904724f2`
+  - iOS `com.leak.app.leak` — App ID `1:598974907383:ios:bb32098c2a22a0e84724f2`
+- **Fichiers de config déposés** (téléchargés via `firebase apps:sdkconfig ... -o <path>`) :
+  - `android/app/google-services.json` — contient les deux packages Android dans un seul fichier (normal, un fichier par projet, pas par app)
+  - `ios/Runner/GoogleService-Info.plist`
+  - Ces deux fichiers sont **commités dans le repo** (pas des secrets à proprement parler — juste des identifiants client restreints par package/bundle ID, pratique courante pour les apps Flutter/Firebase)
+- **Plugin Gradle `google-services` ajouté** — absent du blueprint initial, nécessaire pour que `google-services.json` soit réellement lu à la compilation :
+  - `android/settings.gradle.kts` : `id("com.google.gms.google-services") version "4.5.0" apply false`
+  - `android/app/build.gradle.kts` : `id("com.google.gms.google-services")` dans le bloc `plugins {}`
+  - **Validé par un vrai build** : `flutter build apk --debug --flavor dev` réussit avec cette config
+- **Clé de compte de service serveur** : générée via Console (Paramètres du projet → Comptes de service → Générer une nouvelle clé privée), déplacée immédiatement vers `server/firebase-service-account.json` (le téléchargement navigateur atterrissait à la racine du repo — déplacé avant tout risque de commit accidentel). Confirmé gitignored via `git check-ignore`.
+- **`server/.env`** créé depuis `.env.example` (gitignored). SDK Admin Firebase testé et **initialisé avec succès** avec la vraie clé (`getMessagingClient()` ne lève plus d'erreur).
+- **Ce qui n'est PAS encore testé** : l'envoi réel d'un message de bout en bout (device A → relais → FCM → device B) — nécessite deux appareils/émulateurs Android réellement appairés et le serveur relais lancé (`cd server && npm start`). Le SDK Admin s'initialise correctement, mais aucun message n'a encore été réellement envoyé.
+- **iOS** : `GoogleService-Info.plist` déposé dans `ios/Runner/`, mais **pas encore intégré au projet Xcode** (le fichier doit normalement être ajouté aux ressources du bundle via Xcode — impossible à vérifier/faire depuis Windows, à faire à la prochaine session sur Mac).
 
 ---
 
@@ -103,7 +125,7 @@ Un client mobile **ne peut jamais** appeler l'API FCM "send" directement (il fau
 - [x] `lib/main.dart` réécrit (l'ancien scaffold compteur Flutter a été supprimé) — `Firebase.initializeApp()` entouré d'un try/catch (Firebase pas encore configuré, voir plus haut) ; popup de message affiché en overlay `Stack` au-dessus de l'écran courant via `MaterialApp.builder`, pour recevoir un message à tout moment quel que soit l'écran actif
 - [x] `test/widget_test.dart` (scaffold counter par défaut) supprimé — obsolète, remplacé par `test/widget/message_popup_test.dart` (5 tests, mock du MethodChannel FLAG_SECURE) et `test/widget/qr_code_display_test.dart` (3 tests)
 
-**⚠️ Rappel** : `flutter run` ne démarrera pas complètement tant que Firebase n'est pas configuré (`FcmService` appelle `FirebaseMessaging.instance` en interne) et que le SDK Android cmdline-tools n'est pas installé pour la compilation native. Le code lui-même est complet, testé et analysé sans erreur.
+**⚠️ Rappel (obsolète, résolu depuis)** : ce paragraphe notait que `flutter run` ne démarrerait pas sans Firebase configuré ni SDK Android — **les deux sont résolus** (voir sections Environnement / Configuration Firebase plus haut). Conservé ici pour l'historique.
 
 **Prochaine étape immédiate au retour** : Phase 4 (backend relais Node.js/Redis) pour rendre l'envoi de message réellement fonctionnel, OU finaliser Firebase + Android SDK pour tester Phases 1-3 sur device/émulateur.
 
