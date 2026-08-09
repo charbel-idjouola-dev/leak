@@ -8,17 +8,23 @@ class PairingLocalDataSource {
   PairingLocalDataSource({
     required PairingManager pairingManager,
     required FcmService fcmService,
+    required String localDeviceId,
   }) : _pairingManager = pairingManager,
-       _fcmService = fcmService;
+       _fcmService = fcmService,
+       _localDeviceId = localDeviceId;
 
   final PairingManager _pairingManager;
   final FcmService _fcmService;
+  final String _localDeviceId;
 
   LocalPairingIdentity? _pendingIdentity;
 
   Future<({String qrData, String fingerprint})> startPairing() async {
     final token = await _fcmService.getDeviceToken();
-    final session = await _pairingManager.startPairing(token ?? '');
+    final session = await _pairingManager.startPairing(
+      localDeviceId: _localDeviceId,
+      localFcmToken: token ?? '',
+    );
     _pendingIdentity = session.identity;
     return (qrData: session.qrData, fingerprint: session.identity.fingerprint);
   }

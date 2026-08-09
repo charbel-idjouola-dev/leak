@@ -14,27 +14,44 @@ void main() {
     });
 
     test(
-      'startPairing generates a fresh UUID and 4-character fingerprint',
+      'startPairing carries the given device id and a 4-character fingerprint',
       () async {
-        final result = await alice.startPairing('alice-fcm-token');
+        final result = await alice.startPairing(
+          localDeviceId: 'alice-device-id',
+          localFcmToken: 'alice-fcm-token',
+        );
 
-        expect(result.identity.deviceId, isNotEmpty);
+        expect(result.identity.deviceId, 'alice-device-id');
         expect(result.identity.fingerprint.length, 4);
       },
     );
 
-    test('two pairing sessions never reuse the same device id', () async {
-      final first = await alice.startPairing('alice-fcm-token');
-      final second = await alice.startPairing('alice-fcm-token');
+    test('reuses the same device id across sessions (must match the id used '
+        'as senderId on outgoing messages, or peers can never look up the '
+        'shared secret to decrypt them)', () async {
+      final first = await alice.startPairing(
+        localDeviceId: 'alice-device-id',
+        localFcmToken: 'alice-fcm-token',
+      );
+      final second = await alice.startPairing(
+        localDeviceId: 'alice-device-id',
+        localFcmToken: 'alice-fcm-token',
+      );
 
-      expect(first.identity.deviceId, isNot(equals(second.identity.deviceId)));
+      expect(first.identity.deviceId, second.identity.deviceId);
     });
 
     test(
       'completePairing succeeds with a valid scanned payload and yields a shared secret',
       () async {
-        final aliceSession = await alice.startPairing('alice-fcm-token');
-        final bobSession = await bob.startPairing('bob-fcm-token');
+        final aliceSession = await alice.startPairing(
+          localDeviceId: 'alice-device-id',
+          localFcmToken: 'alice-fcm-token',
+        );
+        final bobSession = await bob.startPairing(
+          localDeviceId: 'bob-device-id',
+          localFcmToken: 'bob-fcm-token',
+        );
 
         final handshake = await alice.completePairing(
           localIdentity: aliceSession.identity,
@@ -50,8 +67,14 @@ void main() {
     test(
       'completePairing derives reciprocal shared secrets on both sides',
       () async {
-        final aliceSession = await alice.startPairing('alice-fcm-token');
-        final bobSession = await bob.startPairing('bob-fcm-token');
+        final aliceSession = await alice.startPairing(
+          localDeviceId: 'alice-device-id',
+          localFcmToken: 'alice-fcm-token',
+        );
+        final bobSession = await bob.startPairing(
+          localDeviceId: 'bob-device-id',
+          localFcmToken: 'bob-fcm-token',
+        );
 
         final aliceHandshake = await alice.completePairing(
           localIdentity: aliceSession.identity,
@@ -72,8 +95,14 @@ void main() {
     test(
       'completePairing rejects a payload whose fingerprint was tampered with',
       () async {
-        final aliceSession = await alice.startPairing('alice-fcm-token');
-        final bobSession = await bob.startPairing('bob-fcm-token');
+        final aliceSession = await alice.startPairing(
+          localDeviceId: 'alice-device-id',
+          localFcmToken: 'alice-fcm-token',
+        );
+        final bobSession = await bob.startPairing(
+          localDeviceId: 'bob-device-id',
+          localFcmToken: 'bob-fcm-token',
+        );
 
         final generator = QrCodeGenerator();
         final original = generator.decode(bobSession.qrData);

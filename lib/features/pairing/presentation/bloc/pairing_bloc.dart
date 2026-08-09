@@ -56,13 +56,21 @@ class PairingBloc extends Bloc<PairingEvent, PairingState> {
     Emitter<PairingState> emit,
   ) async {
     final currentState = state;
-    final localFingerprint = currentState is QrCodeGenerated
-        ? currentState.fingerprint
-        : '';
+    final qrData = switch (currentState) {
+      QrCodeGenerated(:final qrData) => qrData,
+      WaitingValidation(:final qrData) => qrData,
+      PairingSuccess(:final qrData) => qrData,
+      _ => '',
+    };
+    final localFingerprint = switch (currentState) {
+      QrCodeGenerated(:final fingerprint) => fingerprint,
+      _ => '',
+    };
     try {
       final device = await _validatePairing(event.qrData);
       emit(
         WaitingValidation(
+          qrData: qrData,
           localFingerprint: localFingerprint,
           pairedDevice: device,
         ),
@@ -77,7 +85,7 @@ class PairingBloc extends Bloc<PairingEvent, PairingState> {
     if (currentState is WaitingValidation) {
       final device = currentState.pairedDevice;
       _registerPeerSecret(device.deviceId, device.sharedSecretBytes);
-      emit(PairingSuccess(device));
+      emit(PairingSuccess(qrData: currentState.qrData, pairedDevice: device));
     }
   }
 

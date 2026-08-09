@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:cryptography/cryptography.dart';
-import 'package:uuid/uuid.dart';
 
 import '../crypto/encryption_service.dart';
 import 'fingerprint_validator.dart';
@@ -55,24 +54,26 @@ class PairingManager {
     EncryptionService? encryptionService,
     FingerprintValidator? fingerprintValidator,
     QrCodeGenerator? qrCodeGenerator,
-    Uuid? uuidGenerator,
   }) : _encryptionService = encryptionService ?? EncryptionService(),
        _fingerprintValidator = fingerprintValidator ?? FingerprintValidator(),
-       _qrCodeGenerator = qrCodeGenerator ?? QrCodeGenerator(),
-       _uuidGenerator = uuidGenerator ?? const Uuid();
+       _qrCodeGenerator = qrCodeGenerator ?? QrCodeGenerator();
 
   final EncryptionService _encryptionService;
   final FingerprintValidator _fingerprintValidator;
   final QrCodeGenerator _qrCodeGenerator;
-  final Uuid _uuidGenerator;
 
-  /// Generates a fresh device identity and the QR payload to display
-  /// for the peer to scan. [localFcmToken] is embedded in the payload
-  /// so the peer can message this device without any backend relay.
-  Future<({LocalPairingIdentity identity, String qrData})> startPairing(
-    String localFcmToken,
-  ) async {
-    final deviceId = _uuidGenerator.v4();
+  /// Generates a fresh keypair and the QR payload to display for the
+  /// peer to scan. [localDeviceId] must be the same stable id this
+  /// device uses as the `senderId` on outgoing messages
+  /// (`MessagingRepositoryImpl`'s `localDeviceId`) — otherwise the
+  /// peer registers the shared secret under one id but sees messages
+  /// arrive tagged with another, and silently drops them as unknown.
+  /// [localFcmToken] is embedded in the payload so the peer can
+  /// message this device without any backend relay.
+  Future<({LocalPairingIdentity identity, String qrData})> startPairing({
+    required String localDeviceId,
+    required String localFcmToken,
+  }) async {
     final keyPair = await _encryptionService.generateKeyPair();
     final publicKey = await keyPair.extractPublicKey();
     final fingerprint = await _fingerprintValidator.computeFingerprint(
@@ -80,14 +81,14 @@ class PairingManager {
     );
 
     final identity = LocalPairingIdentity(
-      deviceId: deviceId,
+      deviceId: localDeviceId,
       keyPair: keyPair,
       fingerprint: fingerprint,
     );
 
     final qrData = _qrCodeGenerator.encode(
       PairingQrPayload(
-        deviceId: deviceId,
+        deviceId: localDeviceId,
         publicKey: base64Encode(publicKey.bytes),
         fingerprint: fingerprint,
         fcmToken: localFcmToken,

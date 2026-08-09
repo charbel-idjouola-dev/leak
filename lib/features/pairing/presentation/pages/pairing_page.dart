@@ -10,6 +10,11 @@ import '../widgets/fingerprint_badge.dart';
 import '../widgets/qr_code_display.dart';
 import 'qr_scanner_page.dart';
 
+/// The QR code stays visible across every state (scanning, waiting for
+/// confirmation, even after this device has confirmed) because both
+/// devices must independently scan each other before either can
+/// decrypt the other's messages — hiding the QR the moment *this*
+/// device scans would make it impossible for the peer to scan back.
 class PairingPage extends StatefulWidget {
   const PairingPage({super.key});
 
@@ -29,96 +34,105 @@ class _PairingPageState extends State<PairingPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Appairage')),
       body: Center(
-        child: BlocConsumer<PairingBloc, PairingState>(
-          listener: (context, state) {
-            if (state is PairingSuccess) {
-              Navigator.of(context).pushReplacement(
-                MaterialPageRoute(
-                  builder: (_) =>
-                      SendMessagePage(recipient: state.pairedDevice),
-                ),
-              );
-            }
-          },
+        child: BlocBuilder<PairingBloc, PairingState>(
           builder: (context, state) {
-            if (state is QrCodeGenerated) {
-              return _QrCodeGeneratedView(state: state);
+            final qrData = switch (state) {
+              QrCodeGenerated(:final qrData) => qrData,
+              WaitingValidation(:final qrData) => qrData,
+              PairingSuccess(:final qrData) => qrData,
+              _ => null,
+            };
+
+            if (qrData == null) {
+              if (state is PairingError) {
+                return Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    state.message,
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                );
+              }
+              return const LoadingIndicator();
             }
-            if (state is WaitingValidation) {
-              return _WaitingValidationView(state: state);
-            }
-            if (state is PairingError) {
-              return Text(
-                state.message,
-                style: const TextStyle(color: Colors.red),
-              );
-            }
-            return const LoadingIndicator();
+
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  QrCodeDisplay(data: qrData),
+                  const SizedBox(height: 24),
+                  if (state is QrCodeGenerated)
+                    FingerprintBadge(
+                      label: 'Mon code',
+                      fingerprint: state.fingerprint,
+                    ),
+                  if (state is WaitingValidation) ...[
+                    FingerprintBadge(
+                      label: 'Mon code',
+                      fingerprint: state.localFingerprint,
+                    ),
+                    const SizedBox(height: 16),
+                    FingerprintBadge(
+                      label: 'Code du pair',
+                      fingerprint: state.pairedDevice.fingerprint,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text('Vérifiez que les deux codes correspondent'),
+                  ],
+                  if (state is PairingSuccess) ...[
+                    const Icon(
+                      Icons.check_circle,
+                      color: Colors.green,
+                      size: 40,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text('Appairage confirmé de ce côté'),
+                    const Text(
+                      "Laisse ce QR affiché si l'autre appareil n'a pas "
+                      'encore scanné le tien.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                  const SizedBox(height: 32),
+                  if (state is QrCodeGenerated || state is WaitingValidation)
+                    FilledButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const QrScannerPage(),
+                        ),
+                      ),
+                      child: Text(
+                        state is WaitingValidation
+                            ? 'Scanner à nouveau'
+                            : 'Scanner un code',
+                      ),
+                    ),
+                  if (state is WaitingValidation) ...[
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: () => context.read<PairingBloc>().add(
+                        const ConfirmPairingEvent(),
+                      ),
+                      child: const Text("Valider l'appairage"),
+                    ),
+                  ],
+                  if (state is PairingSuccess)
+                    FilledButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              SendMessagePage(recipient: state.pairedDevice),
+                        ),
+                      ),
+                      child: const Text('Aller à la messagerie'),
+                    ),
+                ],
+              ),
+            );
           },
         ),
-      ),
-    );
-  }
-}
-
-class _QrCodeGeneratedView extends StatelessWidget {
-  const _QrCodeGeneratedView({required this.state});
-
-  final QrCodeGenerated state;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          QrCodeDisplay(data: state.qrData),
-          const SizedBox(height: 24),
-          FingerprintBadge(label: 'Mon code', fingerprint: state.fingerprint),
-          const SizedBox(height: 32),
-          FilledButton(
-            onPressed: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => const QrScannerPage())),
-            child: const Text('Scanner un code'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WaitingValidationView extends StatelessWidget {
-  const _WaitingValidationView({required this.state});
-
-  final WaitingValidation state;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('Vérifiez que les deux codes correspondent'),
-          const SizedBox(height: 16),
-          FingerprintBadge(
-            label: 'Mon code',
-            fingerprint: state.localFingerprint,
-          ),
-          const SizedBox(height: 16),
-          FingerprintBadge(
-            label: 'Code du pair',
-            fingerprint: state.pairedDevice.fingerprint,
-          ),
-          const SizedBox(height: 32),
-          FilledButton(
-            onPressed: () =>
-                context.read<PairingBloc>().add(const ConfirmPairingEvent()),
-            child: const Text("Valider l'appairage"),
-          ),
-        ],
       ),
     );
   }

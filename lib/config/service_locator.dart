@@ -40,7 +40,11 @@ void setupServiceLocator() {
 
   // Pairing feature
   sl.registerLazySingleton(
-    () => PairingLocalDataSource(pairingManager: sl(), fcmService: sl()),
+    () => PairingLocalDataSource(
+      pairingManager: sl(),
+      fcmService: sl(),
+      localDeviceId: localDeviceId,
+    ),
   );
   sl.registerLazySingleton<PairingRepository>(
     () => PairingRepositoryImpl(sl()),
