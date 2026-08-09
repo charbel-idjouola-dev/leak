@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import 'config/deep_link_handler.dart';
 import 'config/routes.dart';
 import 'config/service_locator.dart';
 import 'features/messaging/presentation/bloc/messaging_bloc.dart';
@@ -23,8 +24,38 @@ Future<void> main() async {
   runApp(const LeakApp());
 }
 
-class LeakApp extends StatelessWidget {
+/// Lets the deep link handler navigate from outside any BuildContext.
+final rootNavigatorKey = GlobalKey<NavigatorState>();
+
+class LeakApp extends StatefulWidget {
   const LeakApp({super.key});
+
+  @override
+  State<LeakApp> createState() => _LeakAppState();
+}
+
+class _LeakAppState extends State<LeakApp> {
+  final _deepLinkHandler = DeepLinkHandler();
+
+  @override
+  void initState() {
+    super.initState();
+    // Once the launcher icon is hidden (stealth flavor, see
+    // PROGRESS.md Phase 5), an `ephemeral://` link is the only way
+    // in - land on pairing regardless of the link's specific path.
+    _deepLinkHandler.start((_) {
+      rootNavigatorKey.currentState?.pushNamedAndRemoveUntil(
+        AppRoutes.pairing,
+        (route) => false,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _deepLinkHandler.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +65,7 @@ class LeakApp extends StatelessWidget {
         BlocProvider<MessagingBloc>.value(value: sl<MessagingBloc>()),
       ],
       child: MaterialApp(
+        navigatorKey: rootNavigatorKey,
         title: 'Leak',
         theme: AppTheme.dark,
         initialRoute: AppRoutes.pairing,

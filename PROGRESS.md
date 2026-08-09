@@ -1,7 +1,7 @@
 # 📋 SUIVI DU PROJET LEAK
 
 > Fichier vivant — à consulter en premier après une pause pour reprendre sans perte de contexte.
-> Dernière mise à jour : **2026-08-09** (Phase 4 backend relais Node.js écrit + testé)
+> Dernière mise à jour : **2026-08-09** (Phase 5 sideloading Android validée par build réel ; iOS en attente d'un Mac)
 
 ---
 
@@ -18,7 +18,7 @@
 - **GitHub** : dépôt **privé** créé et poussé → https://github.com/LiliYagami/leak (branche `master`, remote `origin`)
   - `gh` CLI déjà authentifié en tant que `LiliYagami`
 - **Android Studio** : installé et lancé (2026-08-09)
-- **Android SDK cmdline-tools** : ⚠️ toujours manquant d'après `flutter doctor` (revérifié après install Android Studio, pas encore résolu) → bloquant uniquement pour **build/run** Android, pas pour écrire/tester le code Dart pur (`flutter analyze`/`flutter test` fonctionnent très bien sans). Action restante : ouvrir Android Studio → *More Actions* → *SDK Manager* → onglet *SDK Tools* → cocher *Android SDK Command-line Tools* → Apply. Puis `flutter doctor --android-licenses`.
+- **Android SDK cmdline-tools** : ✅ **résolu (2026-08-09, Phase 5)** — Android Studio ne l'avait toujours pas installé de lui-même, donc téléchargé et extrait manuellement (`commandlinetools-win-13114758_latest.zip` → `sdk/cmdline-tools/latest/`) + `flutter doctor --android-licenses` accepté. `flutter doctor` montre maintenant `[✓] Android toolchain`. Le build/run Android n'est plus bloqué.
 - **Visual Studio** (Windows desktop) : non installé — non nécessaire (app cible Android/iOS uniquement, pas de build Windows).
 - **iOS** : build impossible depuis Windows (nécessite un Mac ou un service cloud type Codemagic pour la Phase 5 iOS).
 - **Firebase** : ❌ pas encore configuré — bloquant pour tester réellement FCM. Action restante utilisateur : créer un projet sur https://console.firebase.google.com, télécharger `google-services.json` (→ `android/app/`) et `GoogleService-Info.plist` (→ `ios/Runner/`). Nécessaire aussi côté serveur : générer une clé de compte de service (Console Firebase → Paramètres du projet → Comptes de service → Générer une nouvelle clé privée) → sauver en local sous `server/firebase-service-account.json` (gitignored, jamais commité).
@@ -139,12 +139,40 @@ Versions du blueprint (`express ^4.19.2`, `firebase-admin ^12.3.1`, `redis ^4.7.
 - [ ] Configurer `RELAY_BASE_URL` côté Flutter (`lib/config/env_config.dart`, via `--dart-define=RELAY_BASE_URL=https://...`) pour pointer vers le relais déployé
 - [ ] Test end-to-end réel jamais fait (nécessite Firebase + Android SDK + deux devices/émulateurs appairés) — tout le reste (unit/widget/serveur) est vert
 
-## ⬜ PHASE 5 — Sideloading & Déploiement — **PAS COMMENCÉE**
+## 🔶 PHASE 5 — Sideloading & Déploiement — **Android TERMINÉE et validée par build réel**, iOS écrite mais non testée (pas de Mac)
 
-- [ ] `android_sideload/build_apk.sh`
-- [ ] `ios_sideload/create_ipa.sh` (nécessite un Mac)
-- [ ] Masquer l'app de l'écran d'accueil (Android : pas de LAUNCHER intent + deep link `ephemeral://`)
-- [ ] iOS : renommer l'app (`CFBundleDisplayName`) — impossible de la masquer totalement
+### Décision produit prise en cours de route
+Masquer complètement l'icône (pas de `LAUNCHER intent`) casse le confort de dev (impossible de taper sur l'icône). Décision (confirmée avec l'utilisateur) : **deux flavors Gradle** plutôt qu'un seul comportement figé :
+- **`dev`** : icône visible ("Leak Dev"), `applicationId` avec suffixe `.dev` → installable côté à côté avec `stealth` sur le même appareil, pour tester confortablement au quotidien.
+- **`stealth`** : **aucune icône lanceur**, nom d'app neutre ("Notes" par défaut, configurable via `-PstealthAppName=...`), ouverture uniquement via le deep link `ephemeral://pair` ou `adb shell am start`. C'est le build de distribution réelle.
+
+### Android — validé par compilation réelle (pas juste écrit, réellement testé)
+- [x] `android/app/build.gradle.kts` : `flavorDimensions`/`productFlavors` (dev/stealth), `buildFeatures.resValues = true` (requis pour les `resValue()` par flavor), signing config release conditionnelle lisant `android/key.properties` (fallback signature debug si absent)
+- [x] `android/app/src/main/AndroidManifest.xml` : **pas de `LAUNCHER intent-filter`** (partagé par les deux flavors), ajout du filtre deep link `VIEW`+`DEFAULT`+`BROWSABLE`, `scheme="ephemeral"` `host="pair"` ; `android:label` pointe vers `@string/app_name` (fourni par flavor)
+- [x] `android/app/src/dev/AndroidManifest.xml` : réinjecte le `LAUNCHER intent-filter` uniquement pour ce flavor (fusion de manifest Gradle standard)
+- [x] `lib/config/deep_link_handler.dart` : écoute `ephemeral://` via `package:app_links` (`uriLinkStream` + `getInitialLink()`), câblé dans `main.dart` (navigue vers la page pairing) — ⚠️ non testé unitairement (même limite que `FcmService.initialize()` en Phase 2 : dépend d'un plugin à canal de plateforme, pas mockable simplement)
+- [x] `android_sideload/generate_keystore.sh`, `build_apk.sh` (accepte un flavor en argument, défaut `stealth`), `install_apk.sh`
+- [x] **`flutter build apk --debug --flavor dev`** → ✅ réussi, vérifié avec `aapt dump badging` : `launchable-activity` présente, label "Leak Dev", `applicationId=com.leak.app.leak.dev`
+- [x] **`flutter build apk --release --flavor stealth`** → ✅ réussi (65.3 Mo), vérifié avec `aapt` : **aucune** `launchable-activity`, label "Notes", `applicationId=com.leak.app.leak` (sans suffixe), filtre deep link `ephemeral://pair` confirmé présent dans le manifest compilé
+- [x] Toujours signé avec la clé **debug** (pas de `android/key.properties` généré — nécessite une action utilisateur interactive via `android_sideload/generate_keystore.sh`, mots de passe non générés automatiquement)
+
+### Bugs réels rencontrés et corrigés pendant la validation (pas seulement écrits à l'aveugle)
+1. **Erreur de compilation Gradle Kotlin DSL** (`Unresolved reference 'util'/'io'`) : la logique de lecture de `key.properties` était imbriquée dans le bloc `android { }`, provoquant un conflit de résolution de nom. Déplacée au niveau supérieur du script (imports `java.io.FileInputStream`/`java.util.Properties` explicites) — pattern standard Flutter.
+2. **`resValues` désactivé par défaut** dans les versions récentes d'AGP → `EvalIssueException` sur les `resValue()` par flavor. Fix : `buildFeatures { resValues = true }`.
+3. **Conflit de version réel** : `flutter_secure_storage` 11.x exige `compileSdk 37`, mais **AGP 9.0.1** (celui configuré dans `android/settings.gradle.kts`) ne supporte que jusqu'à `compileSdk 36` ("the maximum recommended compile SDK version for Android Gradle plugin 9.0.1 is 36" — message Gradle explicite). Fix : `pubspec.yaml` épinglé sur `flutter_secure_storage: ^10.3.1` (compileSdk 36) plutôt que de forcer `compileSdk 37` qui aurait échoué de toute façon avec cette version d'AGP.
+4. **Disque plein (0 octet libre) pendant le build `stealth` release** → échec avec erreur explicite "Espace insuffisant sur le disque". Causé par l'accumulation du dossier `build/` (2,8 Go) pendant les tentatives successives + téléchargement des plateformes SDK/NDK/CMake par Gradle. Résolu en supprimant `build/` (régénérable, gitignoré) → 21 Go libérés. **Point de vigilance pour la suite** : surveiller l'espace disque avant/pendant les builds release (AAB/App Bundle, build iOS, etc. peuvent consommer plusieurs Go).
+5. **SDK cmdline-tools** toujours pas installé par Android Studio malgré son lancement → téléchargé et installé manuellement (`commandlinetools-win-13114758_latest.zip` → `sdk/cmdline-tools/latest/`), licences acceptées via `flutter doctor --android-licenses`.
+
+### iOS — code écrit, non testé (bloqué : pas de Mac disponible)
+- [x] `ios/Runner/Info.plist` : `CFBundleDisplayName` = "Notes" (neutre, changeable librement — iOS n'a aucun moyen de masquer complètement une app comme Android, seulement de la renommer), `CFBundleURLTypes` ajouté pour le scheme `ephemeral`
+- [x] `ios_sideload/create_ipa.sh`, `install_ipa.sh`, `ExportOptions.plist` (méthode `development`, `teamID` placeholder à remplacer)
+- [ ] **Jamais exécuté/compilé** — nécessite macOS + Xcode. Pas de flavor iOS équivalent au dev/stealth Android configuré (nécessiterait des schémas Xcode dupliqués, impraticable à préparer à l'aveugle sans pouvoir les tester)
+
+### Reste à faire pour un vrai sideload complet
+- [ ] `android_sideload/generate_keystore.sh` à exécuter par l'utilisateur (mots de passe interactifs, pas automatisable) pour une vraie signature release persistante
+- [ ] Installer sur un vrai device/émulateur (`android_sideload/install_apk.sh`) — jamais fait, seule la compilation a été validée
+- [ ] Tester le deep link réellement sur device : `adb shell am start -a android.intent.action.VIEW -d "ephemeral://pair"`
+- [ ] iOS : tout le Phase 5 iOS sur un Mac avec Xcode + compte développeur Apple
 
 ---
 

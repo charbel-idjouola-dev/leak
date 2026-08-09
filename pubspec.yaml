@@ -43,7 +43,7 @@ dependencies:
   get_it: ^9.2.1
   http: ^1.6.0
   dio: ^5.11.0
-  flutter_secure_storage: ^11.0.0
+  flutter_secure_storage: ^10.3.1 # 11.x requires compileSdk 37, ahead of what AGP 9.0.1 supports (max 36)
   app_links: ^7.2.1
   intl: ^0.20.3
   uuid: ^4.6.0
