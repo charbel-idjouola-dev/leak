@@ -1,0 +1,195 @@
+leak/
+│
+├── 📁 android/                      # Code natif Android
+│   ├── app/
+│   │   ├── build.gradle
+│   │   └── src/main/
+│   │       ├── AndroidManifest.xml  # ⚠️ Pas de LAUNCHER intent
+│   │       └── kotlin/com/leak/
+│   │           └── MainActivity.kt
+│   ├── gradle/
+│   └── build.gradle
+│
+├── 📁 ios/                          # Code natif iOS
+│   ├── Runner/
+│   │   ├── GeneratedPluginRegistrant.swift
+│   │   └── Info.plist               # ⚠️ Masquer app de l'écran d'accueil
+│   └── Podfile
+│
+├── 📁 lib/                          # 🔑 CODE PRINCIPAL FLUTTER
+│   ├── main.dart                    # Entry point
+│   │
+│   ├── 📁 core/
+│   │   ├── 📁 crypto/
+│   │   │   ├── encryption_service.dart    # Chiffrement E2E (libsodium)
+│   │   │   ├── key_derivation.dart        # Dérivation clé cryptographique
+│   │   │   └── secure_storage.dart        # Stockage sécurisé temporaire RAM
+│   │   │
+│   │   ├── 📁 fcm/
+│   │   │   ├── fcm_service.dart           # Firebase Cloud Messaging wrapper
+│   │   │   └── notification_handler.dart  # Gestion des notifications reçues
+│   │   │
+│   │   ├── 📁 pairing/
+│   │   │   ├── pairing_manager.dart       # Logique d'appairage
+│   │   │   ├── qr_code_generator.dart     # Génération UUID → QR code
+│   │   │   └── fingerprint_validator.dart # Vérification fingerprint visuel
+│   │   │
+│   │   └── 📁 logger/
+│   │       └── logger_service.dart        # Logs (aucune persistence)
+│   │
+│   ├── 📁 features/
+│   │   ├── 📁 pairing/              # Feature d'appairage
+│   │   │   ├── 📁 presentation/
+│   │   │   │   ├── pages/
+│   │   │   │   │   ├── pairing_page.dart
+│   │   │   │   │   └── qr_scanner_page.dart
+│   │   │   │   ├── widgets/
+│   │   │   │   │   ├── qr_code_display.dart
+│   │   │   │   │   └── fingerprint_badge.dart
+│   │   │   │   └── bloc/
+│   │   │   │       ├── pairing_bloc.dart
+│   │   │   │       ├── pairing_event.dart
+│   │   │   │       └── pairing_state.dart
+│   │   │   │
+│   │   │   ├── 📁 data/
+│   │   │   │   ├── datasources/
+│   │   │   │   │   └── pairing_local_datasource.dart
+│   │   │   │   └── repositories/
+│   │   │   │       └── pairing_repository_impl.dart
+│   │   │   │
+│   │   │   └── 📁 domain/
+│   │   │       ├── entities/
+│   │   │       │   └── paired_device.dart
+│   │   │       ├── repositories/
+│   │   │       │   └── pairing_repository.dart
+│   │   │       └── usecases/
+│   │   │           ├── generate_pairing_code.dart
+│   │   │           ├── validate_pairing.dart
+│   │   │           └── get_paired_device.dart
+│   │   │
+│   │   ├── 📁 messaging/           # Feature d'envoi/réception de messages
+│   │   │   ├── 📁 presentation/
+│   │   │   │   ├── pages/
+│   │   │   │   │   ├── send_message_page.dart
+│   │   │   │   │   └── message_received_page.dart
+│   │   │   │   ├── widgets/
+│   │   │   │   │   ├── message_input_field.dart
+│   │   │   │   │   ├── message_popup.dart
+│   │   │   │   │   ├── ephemeral_timer.dart
+│   │   │   │   │   └── send_status_indicator.dart
+│   │   │   │   └── bloc/
+│   │   │   │       ├── messaging_bloc.dart
+│   │   │   │       ├── messaging_event.dart
+│   │   │   │       └── messaging_state.dart
+│   │   │   │
+│   │   │   ├── 📁 data/
+│   │   │   │   ├── datasources/
+│   │   │   │   │   ├── fcm_remote_datasource.dart
+│   │   │   │   │   └── message_local_datasource.dart (ephemeral)
+│   │   │   │   ├── models/
+│   │   │   │   │   ├── message_model.dart
+│   │   │   │   │   └── message_payload.dart
+│   │   │   │   └── repositories/
+│   │   │   │       └── messaging_repository_impl.dart
+│   │   │   │
+│   │   │   └── 📁 domain/
+│   │   │       ├── entities/
+│   │   │       │   └── message.dart
+│   │   │       ├── repositories/
+│   │   │       │   └── messaging_repository.dart
+│   │   │       └── usecases/
+│   │   │           ├── send_message.dart
+│   │   │           ├── receive_message.dart
+│   │   │           └── auto_delete_message.dart
+│   │   │
+│   │   └── 📁 settings/            # Feature paramètres
+│   │       ├── 📁 presentation/
+│   │       │   ├── pages/
+│   │       │   │   └── settings_page.dart
+│   │       │   └── widgets/
+│   │       │       ├── auto_delete_timer_slider.dart
+│   │       │       └── screenshot_blocker_toggle.dart
+│   │       └── 📁 domain/
+│   │           └── usecases/
+│   │               └── update_settings.dart
+│   │
+│   ├── 📁 shared/                   # Code partagé
+│   │   ├── 📁 constants/
+│   │   │   ├── app_constants.dart
+│   │   │   └── error_messages.dart
+│   │   │
+│   │   ├── 📁 theme/
+│   │   │   ├── app_theme.dart       # Thème minimaliste
+│   │   │   └── app_colors.dart
+│   │   │
+│   │   ├── 📁 utils/
+│   │   │   ├── uuid_generator.dart
+│   │   │   ├── timer_util.dart
+│   │   │   └── string_extensions.dart
+│   │   │
+│   │   └── 📁 widgets/
+│   │       ├── common_button.dart
+│   │       ├── common_text_field.dart
+│   │       └── loading_indicator.dart
+│   │
+│   └── 📁 config/                   # Configuration globale
+│       ├── routes.dart              # Routing
+│       ├── service_locator.dart     # Dépendance injection (GetIt)
+│       └── env_config.dart          # Variables d'environnement
+│
+├── 📁 test/                         # Tests unitaires & widgets
+│   ├── unit/
+│   │   ├── core/crypto_test.dart
+│   │   ├── core/fcm_service_test.dart
+│   │   └── features/pairing_test.dart
+│   │
+│   └── widget/
+│       ├── message_popup_test.dart
+│       └── qr_code_display_test.dart
+│
+├── 📁 assets/
+│   ├── 📁 images/
+│   │   ├── app_icon.png
+│   │   ├── logo.svg
+│   │   └── placeholder.png
+│   │
+│   ├── 📁 fonts/
+│   │   └── Inter-Regular.ttf         # Police minimaliste
+│   │
+│   └── 📁 lottie/                   # Animations
+│       ├── loading.json
+│       └── success.json
+│
+├── 📁 ios_sideload/                 # Script pour sideloading iOS
+│   ├── create_ipa.sh
+│   └── install_ipa.sh
+│
+├── 📁 android_sideload/             # Script pour sideloading Android
+│   ├── build_apk.sh
+│   └── install_apk.sh
+│
+├── 📁 server/                       # Backend optionnel (Node.js minimal)
+│   ├── src/
+│   │   ├── index.js
+│   │   ├── routes/
+│   │   │   ├── pairing_routes.js
+│   │   │   └── token_refresh_routes.js
+│   │   ├── middleware/
+│   │   │   └── auth_middleware.js
+│   │   ├── models/
+│   │   │   └── device_token.js
+│   │   └── config/
+│   │       ├── firebase_admin.js
+│   │       └── redis_client.js
+│   │
+│   ├── .env.example
+│   ├── package.json
+│   └── docker-compose.yml           # Redis + serveur Node
+│
+├── 📄 pubspec.yaml                  # Dépendances Flutter
+├── 📄 pubspec.lock                  # Lock des versions
+├── 📄 analysis_options.yaml          # Linter config
+├── 📄 .gitignore
+├── 📄 README.md                     # Documentation
+│
+└── 📄 ARCHITECTURE.md               # Doc architecture (Clean Code)

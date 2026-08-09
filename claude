@@ -1,0 +1,735 @@
+# 🔐 PROJET LEAK - Claude Code Blueprint
+# Fichier de Configuration & Instructions Globales
+# Version: 1.0 | Last Updated: 2026-08-09
+
+---
+
+## 📌 VISION DU PROJET
+
+**Nom du Projet:** `leak`  
+**Objectif:** Application mobile ephemère de messagerie one-shot, sans stockage persistant, sans numéro de téléphone, chiffrement E2E.  
+**Plateforme:** Flutter (multi-platform Android/iOS)  
+**Cas d'Usage:** Communication urgente, confidentielle, sans trace.  
+**Scope:** Projet local, sideloading uniquement (pas d'app store).  
+**Auteur:** [Vous]  
+
+---
+
+## 🎯 PRINCIPES ARCHITECTURAUX (À RESPECTER STRICTEMENT)
+
+### 1. **Modularité & Maintenabilité**
+- ✅ Clean Architecture: Presentation → Domain → Data
+- ✅ Séparation des responsabilités par feature
+- ✅ Injection de dépendances (GetIt)
+- ✅ Pas de code "god class"
+- ❌ Éviter: imports croisés entre features
+
+### 2. **Éphémère & Sécurité**
+- ✅ Aucune persistance sur disque (sauf config minima)
+- ✅ Messages: mémoire RAM uniquement
+- ✅ Tokens FCM: Redis 24h TTL max (si backend)
+- ✅ Chiffrement E2E systématique (libsodium)
+- ✅ Effacement proactif mémoire (overwrite buffers)
+- ❌ Logs disque (logs RAM uniquement)
+- ❌ Cache non chiffré
+
+### 3. **UX Minimaliste**
+- ✅ Interface épurée (dark mode, sans animations distrayantes)
+- ✅ Interactions directes (pas de menu compliqué)
+- ✅ Notifications critiques seulement
+- ❌ Animations gourmandes en ressources
+
+### 4. **Qualité de Code**
+- ✅ Tests unitaires pour crypto & pairing
+- ✅ Linter (analysis_options.yaml)
+- ✅ Documentation inline pour logique complexe
+- ✅ Conventions de nommage strictes
+- ❌ Code mort ou commenté sans raison
+
+---
+
+## 🗂️ ARBORESCENCE VALIDÉE
+
+```
+leak/
+├── android/                    # Natif Android (Kotlin)
+├── ios/                        # Natif iOS (Swift)
+├── lib/                        # Code Flutter principal
+│   ├── core/                   # Services critique (crypto, FCM, pairing)
+│   ├── features/               # Features modulaires (pairing, messaging, settings)
+│   ├── shared/                 # Code réutilisable
+│   └── config/                 # Configuration & DI
+├── test/                       # Tests unitaires & widget
+├── assets/                     # Images, fonts, animations
+├── server/                     # Backend Node.js optionnel (relay FCM)
+├── ios_sideload/               # Scripts sideloading iOS
+├── android_sideload/           # Scripts sideloading Android
+├── pubspec.yaml                # Dépendances Flutter
+├── analysis_options.yaml       # Linter config
+└── .claude                     # Ce fichier (instructions)
+```
+
+---
+
+## 📦 DÉPENDANCES ESSENTIELLES
+
+### Core Dependencies
+```yaml
+flutter: ^3.13.0
+dart: ^3.0.0
+
+# Firebase & FCM
+firebase_core: ^2.24.0
+firebase_messaging: ^14.7.0
+
+# Chiffrement E2E
+pointycastle: ^3.7.0
+cryptography: ^2.7.0
+dart_sodium: ^2.2.0
+
+# QR Code
+qr_flutter: ^4.1.0
+mobile_scanner: ^3.5.0
+
+# State Management
+flutter_bloc: ^8.1.3
+get_it: ^7.6.0
+
+# HTTP (relay backend)
+http: ^1.1.0
+dio: ^5.3.0
+
+# Sécurité
+flutter_secure_storage: ^9.0.0
+app_links: ^3.4.0  # Deep linking
+
+# Utils
+intl: ^0.19.0
+uuid: ^4.0.0
+```
+
+### Dev Dependencies
+```yaml
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  mockito: ^5.4.0
+  bloc_test: ^9.1.0
+  integration_test:
+    sdk: flutter
+```
+
+---
+
+## 🚀 PHASES DE DÉVELOPPEMENT (ORDRE D'EXÉCUTION)
+
+### **PHASE 1: Setup & Infrastructure (3-4 jours)**
+
+#### 1.1 Initialiser projet Flutter
+```bash
+flutter create leak --org com.leak.app
+cd leak
+flutter pub get
+```
+
+#### 1.2 Configurer Firebase
+- [ ] Créer projet Firebase Console (https://console.firebase.google.com)
+- [ ] Télécharger `google-services.json` (Android)
+- [ ] Télécharger `GoogleService-Info.plist` (iOS)
+- [ ] Placer dans les bons répertoires (android/app/, ios/Runner/)
+- [ ] Tester: `flutter pub add firebase_core firebase_messaging`
+
+#### 1.3 Initialiser Git & Structure
+```bash
+git init
+git add .
+git commit -m "Initial commit: Flutter skeleton"
+mkdir -p lib/core lib/features lib/shared lib/config
+touch lib/main.dart
+```
+
+#### 1.4 Configurer Linter (analysis_options.yaml)
+```yaml
+linter:
+  rules:
+    - camel_case_types
+    - constant_identifier_names
+    - empty_catches
+    - unnecessary_statements
+    - avoid_print  # ⚠️ Pas de print() en prod
+    - avoid_positional_boolean_parameters
+    - avoid_slow_async_io
+    - cancel_subscriptions
+    - close_sinks
+    - comment_references
+    - control_flow_in_finally
+    - empty_statements
+```
+
+**Checklist Phase 1:**
+- [ ] Projet Flutter vierge créé
+- [ ] Firebase intégré
+- [ ] Linter configuré
+- [ ] Structure dossiers créée
+- [ ] Git repo initialisé
+
+---
+
+### **PHASE 2: Core Services (5-6 jours)**
+
+#### 2.1 Service de Chiffrement (crypto/)
+**Fichiers:**
+- `lib/core/crypto/encryption_service.dart`
+- `lib/core/crypto/key_derivation.dart`
+- `lib/core/crypto/secure_storage.dart`
+
+**Requis:**
+- Utiliser `libsodium` (dart_sodium) pour X25519 (key exchange)
+- Utiliser `ChaCha20-Poly1305` pour chiffrement symétrique
+- Implémenter destruction proactive de clés en mémoire
+- Pas de clé stockée sur disque
+
+**Tests unitaires:**
+```dart
+test('encryption_service: chiffrement/déchiffrement', () {
+  // Générer clé
+  // Chiffrer texte
+  // Déchiffrer
+  // Vérifier parité
+});
+```
+
+#### 2.2 Service FCM (fcm/)
+**Fichiers:**
+- `lib/core/fcm/fcm_service.dart`
+- `lib/core/fcm/notification_handler.dart`
+
+**Requis:**
+- Obtenir token FCM au démarrage
+- Écouter messages FCM entrants
+- Décrypter payload FCM
+- Router vers PopUp éphémère (auto-delete après 60s)
+- Enregistrer token auprès du backend (si backend utilisé)
+
+**Logique:**
+```dart
+class FCMService {
+  Future<void> initialize() async {
+    // Obtenir token
+    // Register handlers (onMessage, onMessageOpenedApp)
+  }
+  
+  Future<String> getDeviceToken() async {
+    // Retour token ou génération
+  }
+  
+  void handleIncomingMessage(RemoteMessage message) {
+    // Décrypter & afficher PopUp
+    // Scheduler auto-delete
+  }
+}
+```
+
+#### 2.3 Service Pairing (pairing/)
+**Fichiers:**
+- `lib/core/pairing/pairing_manager.dart`
+- `lib/core/pairing/qr_code_generator.dart`
+- `lib/core/pairing/fingerprint_validator.dart`
+
+**Requis:**
+- Générer UUID unique par appareil (non persisté, RAM only)
+- Convertir UUID → QR code
+- Générer fingerprint visuel (4 caractères)
+- Valider appairage bidirectionnel
+
+**Logique Pairing:**
+```
+Appareil A:
+  1. Générer UUID temporaire
+  2. Dériver clé publique (X25519)
+  3. Afficher QR code (UUID + fingerprint)
+  
+Appareil B:
+  1. Scanner QR code de A
+  2. Extraire UUID + fingerprint
+  3. Dériver sa clé publique
+  4. Afficher fingerprint B à l'utilisateur
+  5. Utilisateur valide "fingerprint A ✓ fingerprint B ✓"
+  6. Pairing réussi = échange de tokens FCM chiffrés
+```
+
+#### 2.4 Service Logging (logger/)
+**Fichiers:**
+- `lib/core/logger/logger_service.dart`
+
+**Requis:**
+- Logs en mémoire UNIQUEMENT
+- Structure: `[timestamp] [level] [tag]: message`
+- Pas d'écriture fichier
+- Flush après session
+- Utile pour debug local uniquement
+
+**Checklist Phase 2:**
+- [ ] crypto/ complet + tests
+- [ ] fcm/ complet + tests
+- [ ] pairing/ complet + tests
+- [ ] logger/ complet
+- [ ] Tous les services intégrés à main.dart
+
+---
+
+### **PHASE 3: Features Principales (7-8 jours)**
+
+#### 3.1 Feature Pairing (UI + Business Logic)
+**Fichiers:**
+- `lib/features/pairing/presentation/pages/pairing_page.dart`
+- `lib/features/pairing/presentation/pages/qr_scanner_page.dart`
+- `lib/features/pairing/presentation/widgets/qr_code_display.dart`
+- `lib/features/pairing/presentation/bloc/pairing_bloc.dart`
+- `lib/features/pairing/domain/usecases/*.dart`
+- `lib/features/pairing/data/repositories/pairing_repository_impl.dart`
+
+**UI Flow:**
+```
+Écran 1: "Afficher mon QR" (Appareil B)
+  └─ Bouton: "Obtenir mon code unique"
+  └─ Display: QR code + fingerprint visuel
+  └─ Bouton: "Scanne mon QR" (vers Écran 3)
+
+Écran 2: "Scanner" (Appareil A)
+  └─ Caméra (mobile_scanner)
+  └─ Scan QR code de B
+  └─ Afficher fingerprint de A & B
+  └─ Bouton: "Valider pairing"
+
+Écran 3: "Succès"
+  └─ Message: "Appareil appairé ✓"
+  └─ Transition: MessagingPage
+```
+
+**Bloc Pattern:**
+```dart
+// Events
+abstract class PairingEvent {}
+class InitiatePairingEvent extends PairingEvent {}
+class ScanQRCodeEvent extends PairingEvent { final String qrData; }
+class ValidatePairingEvent extends PairingEvent { final String fingerprint; }
+
+// States
+abstract class PairingState {}
+class PairingInitial extends PairingState {}
+class GeneratingCode extends PairingState {}
+class QRCodeGenerated extends PairingState { final String qrCode; }
+class WaitingValidation extends PairingState { final String fprintA; final String fprintB; }
+class PairingSuccess extends PairingState {}
+class PairingError extends PairingState { final String message; }
+```
+
+#### 3.2 Feature Messaging (Envoi & Réception)
+**Fichiers:**
+- `lib/features/messaging/presentation/pages/send_message_page.dart`
+- `lib/features/messaging/presentation/pages/message_received_page.dart`
+- `lib/features/messaging/presentation/widgets/message_popup.dart`
+- `lib/features/messaging/presentation/widgets/ephemeral_timer.dart`
+- `lib/features/messaging/presentation/bloc/messaging_bloc.dart`
+- `lib/features/messaging/domain/usecases/*.dart`
+- `lib/features/messaging/data/repositories/messaging_repository_impl.dart`
+
+**Logique Envoi:**
+```
+1. Utilisateur tape message
+2. Sélectionner destinataire (depuis pairing)
+3. Chiffrer avec clé publique de B
+4. Envoyer via FCM au token de B
+5. Attendre ACK (optionnel)
+6. Afficher "Envoyé ✓"
+7. Effacer message de la mémoire
+```
+
+**Logique Réception:**
+```
+1. FCM lance notification
+2. Afficher PopUp éphémère (full-screen)
+3. Déchiffrer message avec clé privée
+4. Afficher contenu
+5. Timer 60s visible
+6. Utilisateur peut:
+   - Lire et fermer (efface)
+   - Balayer notification (efface)
+   - Timeout 60s auto (efface)
+7. Aucune trace persistée
+```
+
+**Widget PopUp:**
+```dart
+class EphemeralMessagePopup extends StatefulWidget {
+  final String encryptedMessage;
+  final Duration timeoutDuration; // default 60s
+  
+  @override
+  State<EphemeralMessagePopup> createState() => _EphemeralMessagePopupState();
+}
+
+// À l'intérieur:
+// - FLAG_SECURE activé (anti-screenshot)
+// - Timer visible décroissant
+// - Bouton "Fermer"
+// - Destruction mémoire au fermer
+```
+
+#### 3.3 Feature Settings
+**Fichiers:**
+- `lib/features/settings/presentation/pages/settings_page.dart`
+- `lib/features/settings/presentation/widgets/auto_delete_timer_slider.dart`
+- `lib/features/settings/presentation/widgets/screenshot_blocker_toggle.dart`
+
+**Options:**
+- Timer auto-delete (30s à 120s)
+- Screenshot blocker on/off
+- Mode de pairing (QR seul / Fingerprint manuel)
+- Vider logs en mémoire (bouton)
+- À propos (version, repo GitHub)
+
+**Checklist Phase 3:**
+- [ ] Feature pairing UI + Bloc
+- [ ] Feature messaging UI + Bloc (send & receive)
+- [ ] Feature settings UI
+- [ ] Tests widget pour PopUp
+- [ ] Navigation entre features
+
+---
+
+### **PHASE 4: Backend Optionnel (3-4 jours, optionnel)**
+
+**À faire SEULEMENT si vous voulez support multi-réseau.**
+
+#### 4.1 Serveur Node.js (Relay FCM)
+**Fichiers:**
+- `server/src/index.js`
+- `server/src/routes/token_refresh_routes.js`
+- `server/src/models/device_token.js`
+- `server/docker-compose.yml`
+
+**Requis:**
+- Express.js
+- Redis (stockage éphémère tokens)
+- Firebase Admin SDK
+
+**Endpoints:**
+```
+POST /api/register-device
+  Body: { fcmToken, publicKey, fingerprint }
+  Response: { deviceId, tokenTTL }
+  Action: Stocker en Redis (TTL 24h)
+
+POST /api/send-message
+  Body: { toDeviceId, encryptedPayload }
+  Response: { status, deliveryId }
+  Action: Lookup device → FCM send
+  
+GET /api/device/:deviceId
+  Response: { fcmToken, publicKey }
+  Action: Lookup Redis
+```
+
+**Redis Keys:**
+```
+device:{deviceId} = { fcmToken, publicKey, fingerprint, createdAt }
+TTL: 86400 (24h)
+```
+
+---
+
+### **PHASE 5: Sideloading & Déploiement (2-3 jours)**
+
+#### 5.1 Build APK (Android)
+**Fichiers:**
+- `android_sideload/build_apk.sh`
+
+**Script:**
+```bash
+#!/bin/bash
+# Signer l'APK
+flutter build apk --release
+
+# Output: build/app/outputs/flutter-app-release.apk
+echo "APK prêt à sideloader:"
+echo "./build/app/outputs/flutter-app-release.apk"
+```
+
+**Installation:**
+```bash
+adb devices  # Vérifier appareil connecté
+adb install build/app/outputs/flutter-app-release.apk
+```
+
+#### 5.2 Build IPA (iOS)
+**Fichiers:**
+- `ios_sideload/create_ipa.sh`
+
+**Script:**
+```bash
+#!/bin/bash
+# Build archive
+flutter build ios --release
+
+# Créer IPA via Xcode
+xcodebuild -exportArchive \
+  -archivePath build/ios/archive.xcarchive \
+  -exportOptionsPlist ExportOptions.plist \
+  -exportPath build/ios/ipa
+```
+
+**Installation (via Xcode ou Apple Configurator):**
+```bash
+# Via Xcode
+open -a Xcode build/ios/ipa/leak.ipa
+
+# Via Apple Configurator
+open -a "Apple Configurator 2" build/ios/ipa/leak.ipa
+```
+
+#### 5.3 Masquer app de l'écran d'accueil
+**Android:**
+```xml
+<!-- android/app/src/main/AndroidManifest.xml -->
+<activity android:name=".MainActivity">
+  <!-- ❌ PAS DE LAUNCHER INTENT -->
+  <intent-filter>
+    <action android:name="android.intent.action.VIEW" />
+    <category android:name="android.intent.category.BROWSABLE" />
+    <data android:scheme="ephemeral" />
+  </intent-filter>
+</activity>
+
+<!-- Deep link: ephemeral://pair?token=xyz -->
+```
+
+**iOS:**
+```plist
+<!-- ios/Runner/Info.plist -->
+<!-- Impossible de masquer app complètement sur iOS -->
+<!-- Alternative: Changer nom/icône de l'app en quelque chose d'anodin -->
+<key>CFBundleDisplayName</key>
+<string>Settings</string>  <!-- Ou autre nom anodin -->
+
+<key>CFBundleURLTypes</key>
+<array>
+  <dict>
+    <key>CFBundleURLSchemes</key>
+    <array>
+      <string>ephemeral</string>
+    </array>
+  </dict>
+</array>
+```
+
+**Checklist Phase 5:**
+- [ ] APK buildé & signé
+- [ ] IPA buildé & signé
+- [ ] Scripts sideload fonctionnels
+- [ ] App masquée de l'écran d'accueil (Android)
+- [ ] Deep linking testé
+
+---
+
+## 🔒 DIRECTIVES DE SÉCURITÉ (CRITIQUES)
+
+### Chiffrement
+✅ **À faire:**
+- Utiliser `libsodium` (X25519 + ChaCha20-Poly1305)
+- Clés dérivées via `Argon2id` (password → key)
+- Nonces aléatoires pour chaque message
+- Overwrite buffers secrets après usage
+
+❌ **À éviter:**
+- AES sans authentification (utiliser Poly1305)
+- Hardcoder clés de chiffrement
+- Réutiliser nonces
+- Clés stockées sur disque
+
+### Stockage
+✅ **À faire:**
+- Messages: mémoire RAM uniquement
+- Tokens: Redis TTL (backend) ou RAM (offline)
+- Clés privées: Secure Enclave (iOS) / Keystore (Android)
+
+❌ **À éviter:**
+- Écriture fichiers décryptés
+- SharedPreferences sans chiffrement
+- Cache HTTP non chiffré
+
+### Réseau
+✅ **À faire:**
+- HTTPS/TLS obligatoire (si backend)
+- Certificate pinning (optionnel mais recommandé)
+- FCM payload chiffré de bout en bout
+
+❌ **À éviter:**
+- HTTP non chiffré
+- Tokens FCM en clair
+- Logs contenant données sensibles
+
+### Anti-Patterns Courants
+❌ **Logs de debug en prod:**
+```dart
+// ❌ Pas bon
+print('Message: $messageContent');
+debugPrint('Token: $fcmToken');
+
+// ✅ Bon
+logger.debug('Message reçu', tag: 'FCMService');  // Pas de contenu sensible
+```
+
+❌ **Screenshots:**
+```dart
+// ❌ Pas fait
+// PopUp sans protection
+
+// ✅ À faire
+if (Platform.isAndroid) {
+  window.setFlags(
+    WindowManager.LayoutParams.FLAG_SECURE,
+    WindowManager.LayoutParams.FLAG_SECURE,
+  );
+}
+```
+
+---
+
+## 🧪 STRATÉGIE DE TESTS
+
+### Tests Unitaires (core/ & domain/)
+```bash
+flutter test test/unit/
+```
+
+**À tester:**
+- `encryption_service.dart` (chiffrement/déchiffrement)
+- `pairing_manager.dart` (génération UUID/fingerprint)
+- `fcm_service.dart` (token handling)
+- `key_derivation.dart` (Argon2id)
+
+### Tests Widget (presentation/)
+```bash
+flutter test test/widget/
+```
+
+**À tester:**
+- `message_popup.dart` (affichage, timer, fermeture)
+- `qr_code_display.dart` (génération, scan)
+- `send_message_page.dart` (input validation)
+
+### Tests d'Intégration (optionnel)
+```bash
+flutter test integration_test/
+```
+
+**À tester:**
+- Pairing complet (A → B)
+- Envoi/réception message
+- Destruction mémoire
+
+### Couverture minimale
+```
+crypto/: 95%+
+pairing/: 90%+
+messaging/: 85%+
+```
+
+---
+
+## 📋 CHECKLIST FINALE
+
+### Avant chaque commit:
+- [ ] `flutter analyze` = 0 erreurs/warnings
+- [ ] `flutter test` = tous les tests passent
+- [ ] `flutter format` appliqué
+- [ ] Message de commit clair (ex: "feat(crypto): implement ChaCha20 encryption")
+
+### Avant build final:
+- [ ] Version bumped (pubspec.yaml)
+- [ ] CHANGELOG.md mis à jour
+- [ ] README.md à jour
+- [ ] Pas de secrets en dur (API keys, etc.)
+- [ ] Tous les tests passent
+- [ ] APK/IPA buildés sans erreurs
+- [ ] Testé sur vrai device (Android + iOS)
+
+---
+
+## 🎯 GUIDE D'UTILISATION POUR CLAUDE CODE
+
+### Quand Claude Code doit créer un fichier:
+
+1. **Respecter la modularité** → Pas d'imports croisés entre features
+2. **Respecter Clean Architecture** → Data ← Domain → Presentation
+3. **Ajouter tests automatiquement** → Tout fichier logic doit avoir son test
+4. **Documenter les APIs publiques** → /// documentation pour chaque classe/function
+5. **Valider avec linter** → `flutter analyze` doit passer
+
+### Quand Claude Code doit modifier code existant:
+
+1. **Vérifier dépendances** → Ne pas casser autres modules
+2. **Mettre à jour tests** → Ajouter cas de test si logique change
+3. **Documenter changements** → Commit message + inline comments
+4. **Tester localement** → `flutter test` + `flutter run` avant returning
+
+### Points d'escalade (demander clarification):
+
+- Changements à l'architecture globale
+- Nouvelles dépendances externes
+- Modifications de la stratégie de chiffrement
+- Changements au contrat FCM
+
+---
+
+## 📞 COMMANDES UTILES
+
+```bash
+# Setup
+flutter create leak --org com.leak.app
+flutter pub get
+
+# Développement
+flutter run                    # Lancer app
+flutter run -d chrome          # Browser
+flutter analyze               # Linter
+flutter format lib/           # Format code
+flutter test                  # Tests
+
+# Build
+flutter build apk --release   # Android APK
+flutter build ios --release   # iOS archive
+flutter build apk --split-per-abi --release  # APK optimisé
+
+# Clean
+flutter clean
+flutter pub get
+flutter pub cache repair
+
+# Debugging
+flutter logs                  # Afficher logs
+flutter logs --all            # Logs détaillés
+flutter attach                # Attacher à device en cours d'exécution
+```
+
+---
+
+## 📚 RESSOURCES
+
+- Flutter Docs: https://flutter.dev/docs
+- Clean Architecture: https://resocoder.com/flutter-clean-architecture
+- Bloc Pattern: https://bloclibrary.dev
+- libsodium: https://doc.libsodium.org
+- Firebase Flutter: https://firebase.flutter.dev
+- Flutter Security Best Practices: https://docs.flutter.dev/deployment/security
+
+---
+
+**Fin du Blueprint**
+
+Ce fichier est vivant. À mettre à jour au fur et à mesure que:
+- De nouvelles features sont ajoutées
+- Des décisions architecturales changent
+- Des problèmes de sécurité sont découverts
