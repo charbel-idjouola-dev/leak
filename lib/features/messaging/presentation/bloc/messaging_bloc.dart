@@ -42,7 +42,6 @@ class MessagingBloc extends Bloc<MessagingEvent, MessagingState> {
     emit(const MessageSending());
     try {
       await _sendMessage(
-        recipientDeviceId: event.recipientDeviceId,
         recipientFcmToken: event.recipientFcmToken,
         sharedSecretBytes: event.sharedSecretBytes,
         plainText: event.plainText,

@@ -7,6 +7,11 @@ import 'package:dio/dio.dart';
 /// (or an equivalent serverless function) running somewhere, even
 /// though writing and testing the rest of this app doesn't depend on
 /// it being up.
+///
+/// The recipient's FCM token travels straight through — it was
+/// already exchanged (and authenticated by the fingerprint check)
+/// during pairing itself — so the relay stays fully stateless: no
+/// device registry lookup needed for a plain send.
 class FcmRemoteDataSource {
   FcmRemoteDataSource({required Dio dio, required String relayBaseUrl})
     : _dio = dio,
@@ -16,12 +21,12 @@ class FcmRemoteDataSource {
   final String _relayBaseUrl;
 
   Future<void> sendEncryptedMessage({
-    required String toDeviceId,
+    required String toFcmToken,
     required Map<String, String> encryptedPayload,
   }) {
     return _dio.post(
       '$_relayBaseUrl/api/send-message',
-      data: {'toDeviceId': toDeviceId, 'encryptedPayload': encryptedPayload},
+      data: {'toFcmToken': toFcmToken, 'encryptedPayload': encryptedPayload},
     );
   }
 }

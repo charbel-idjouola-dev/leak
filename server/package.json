@@ -1,0 +1,19 @@
+{
+  "name": "leak-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Optional FCM relay for the Leak app (Phase 4) - a mobile client can never call the FCM send API directly without embedding a privileged server key, so this stateless relay does it instead.",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "firebase-admin": "^14.2.0",
+    "redis": "^6.2.0"
+  }
+}

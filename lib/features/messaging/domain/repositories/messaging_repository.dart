@@ -5,7 +5,6 @@ abstract class MessagingRepository {
   /// the relay (see server/, Phase 4 — a client can never call the FCM
   /// send API directly without embedding a privileged server key).
   Future<void> sendMessage({
-    required String recipientDeviceId,
     required String recipientFcmToken,
     required List<int> sharedSecretBytes,
     required String plainText,

@@ -25,7 +25,6 @@ class MessagingRepositoryImpl implements MessagingRepository {
 
   @override
   Future<void> sendMessage({
-    required String recipientDeviceId,
     required String recipientFcmToken,
     required List<int> sharedSecretBytes,
     required String plainText,
@@ -38,7 +37,7 @@ class MessagingRepositoryImpl implements MessagingRepository {
     );
 
     await _remoteDataSource.sendEncryptedMessage(
-      toDeviceId: recipientDeviceId,
+      toFcmToken: recipientFcmToken,
       encryptedPayload: payload.toFcmData(),
     );
   }

@@ -6,13 +6,11 @@ abstract class MessagingEvent {
 
 class SendMessageRequested extends MessagingEvent {
   const SendMessageRequested({
-    required this.recipientDeviceId,
     required this.recipientFcmToken,
     required this.sharedSecretBytes,
     required this.plainText,
   });
 
-  final String recipientDeviceId;
   final String recipientFcmToken;
   final List<int> sharedSecretBytes;
   final String plainText;

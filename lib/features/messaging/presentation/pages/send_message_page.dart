@@ -32,7 +32,6 @@ class _SendMessagePageState extends State<SendMessagePage> {
     if (_controller.text.isBlank) return;
     context.read<MessagingBloc>().add(
       SendMessageRequested(
-        recipientDeviceId: widget.recipient.deviceId,
         recipientFcmToken: widget.recipient.fcmToken,
         sharedSecretBytes: widget.recipient.sharedSecretBytes,
         plainText: _controller.text.trim(),

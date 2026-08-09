@@ -1,7 +1,7 @@
 # 📋 SUIVI DU PROJET LEAK
 
 > Fichier vivant — à consulter en premier après une pause pour reprendre sans perte de contexte.
-> Dernière mise à jour : **2026-08-09** (Phase 3 features : pairing/messaging/settings UI+Bloc + navigation écrits + testés)
+> Dernière mise à jour : **2026-08-09** (Phase 4 backend relais Node.js écrit + testé)
 
 ---
 
@@ -21,7 +21,8 @@
 - **Android SDK cmdline-tools** : ⚠️ toujours manquant d'après `flutter doctor` (revérifié après install Android Studio, pas encore résolu) → bloquant uniquement pour **build/run** Android, pas pour écrire/tester le code Dart pur (`flutter analyze`/`flutter test` fonctionnent très bien sans). Action restante : ouvrir Android Studio → *More Actions* → *SDK Manager* → onglet *SDK Tools* → cocher *Android SDK Command-line Tools* → Apply. Puis `flutter doctor --android-licenses`.
 - **Visual Studio** (Windows desktop) : non installé — non nécessaire (app cible Android/iOS uniquement, pas de build Windows).
 - **iOS** : build impossible depuis Windows (nécessite un Mac ou un service cloud type Codemagic pour la Phase 5 iOS).
-- **Firebase** : ❌ pas encore configuré — bloquant pour tester réellement FCM. Action restante utilisateur : créer un projet sur https://console.firebase.google.com, télécharger `google-services.json` (→ `android/app/`) et `GoogleService-Info.plist` (→ `ios/Runner/`).
+- **Firebase** : ❌ pas encore configuré — bloquant pour tester réellement FCM. Action restante utilisateur : créer un projet sur https://console.firebase.google.com, télécharger `google-services.json` (→ `android/app/`) et `GoogleService-Info.plist` (→ `ios/Runner/`). Nécessaire aussi côté serveur : générer une clé de compte de service (Console Firebase → Paramètres du projet → Comptes de service → Générer une nouvelle clé privée) → sauver en local sous `server/firebase-service-account.json` (gitignored, jamais commité).
+- **Node.js** v24.18.1 / npm 11.16.0 déjà disponibles sur la machine — aucune installation nécessaire pour la Phase 4.
 
 ---
 
@@ -106,11 +107,37 @@ Un client mobile **ne peut jamais** appeler l'API FCM "send" directement (il fau
 
 **Prochaine étape immédiate au retour** : Phase 4 (backend relais Node.js/Redis) pour rendre l'envoi de message réellement fonctionnel, OU finaliser Firebase + Android SDK pour tester Phases 1-3 sur device/émulateur.
 
-## ⬜ PHASE 4 — Backend optionnel (Node.js relay FCM) — **PAS COMMENCÉE**
+## ✅ PHASE 4 — Backend relais (Node.js) — **TERMINÉE (code)**, ⚠️ pas encore déployée/testée en conditions réelles
 
-- [ ] `server/src/index.js`, routes `register-device` / `send-message` / `device/:id`
-- [ ] Redis (TTL 24h) + Firebase Admin SDK
-- [ ] `docker-compose.yml`
+`npm test` dans `server/` = **10/10 tests passent** (`node --test`, aucune dépendance de test ajoutée).
+
+### Correction rétroactive Phase 3 (faite en tout premier, avant d'écrire le serveur)
+Le client envoyait `toDeviceId` (UUID éphémère de pairing) au lieu du vrai token FCM — inutilisable côté serveur sans registre. Corrigé : le client envoie maintenant directement `toFcmToken` (qu'il possède déjà depuis l'échange QR pendant le pairing). `recipientDeviceId` a été retiré de toute la chaîne (`MessagingRepository`/`SendMessage`/`MessagingBloc`/`SendMessagePage`) car il n'était plus utilisé nulle part → le relais est **stateless** pour le chemin d'envoi principal. Fichiers Flutter modifiés : `fcm_remote_datasource.dart`, `messaging_repository_impl.dart`, `messaging_repository.dart`, `send_message.dart`, `messaging_event.dart`, `messaging_bloc.dart`, `send_message_page.dart`. `flutter analyze`/`flutter test` revalidés (32/32) après coup.
+
+### Dépendances
+Versions du blueprint (`express ^4.19.2`, `firebase-admin ^12.3.1`, `redis ^4.7.0`) obsolètes et tirant des CVE transitives → mises à jour vers les dernières stables : `express ^5.2.1`, `firebase-admin ^14.2.0`, `redis ^6.2.0`, `dotenv ^17.4.2`. Il reste 6 vulnérabilités "moderate" `npm audit` — toutes transitives via `google-gax`/`@google-cloud/storage` (modules Firestore/Storage de `firebase-admin` que ce projet n'importe jamais, on n'utilise que `firebase-admin/messaging`) ; non bloquant, documenté ici plutôt que masqué.
+
+### Fichiers
+- [x] `server/src/app.js` — construit l'app Express **sans** l'écouter (testable), accepte une injection de dépendance pour les tests (`messageRouterDeps`)
+- [x] `server/src/index.js` — point d'entrée réel, appelle `app.listen()`
+- [x] `server/src/config/firebase_admin.js` — init paresseuse du SDK Admin (ne plante pas à l'import si pas encore configuré, seulement au premier envoi réel)
+- [x] `server/src/config/redis_client.js` — connexion paresseuse (le chemin d'envoi de message ne touche jamais Redis)
+- [x] `server/src/models/device_token.js` — registre optionnel `device:{id}` en Redis, TTL 24h
+- [x] `server/src/middleware/auth_middleware.js` — garde-fou clé API partagée (`RELAY_API_KEY`), pas une authentification utilisateur (l'app n'a pas de comptes) — juste anti-abus pour ne pas laisser n'importe qui spammer des notifications via ton projet Firebase
+- [x] `server/src/routes/pairing_routes.js` — `POST /api/register-device`, `GET /api/device/:deviceId` (registre optionnel)
+- [x] `server/src/routes/token_refresh_routes.js` — `PUT /api/device/:deviceId/token` (rotation du token FCM pour un device déjà enregistré)
+- [x] `server/src/routes/message_routes.js` — `POST /api/send-message` (**⚠️ écart vs structure.txt** : ce fichier n'était pas prévu — `send-message` ne collait naturellement ni à `pairing_routes.js` ni à `token_refresh_routes.js`, donc fichier dédié plutôt que casé de force)
+- [x] `server/Dockerfile` + `server/docker-compose.yml` (Redis + relay) — pas prévu explicitement comme fichier séparé par structure.txt mais nécessaire pour que `docker-compose.yml`'s `build: .` fonctionne
+- [x] `server/.env.example`, `.gitignore` racine complété (`server/firebase-service-account.json`)
+- [x] Tests : `server/test/auth_middleware.test.js` (3), `server/test/app.test.js` (7 — health check, validations 400, envoi réussi avec client FCM factice injecté, échec FCM → 502, garde API key → 401)
+- [x] **Décision** : pas de `message_model.dart`-like séparé côté serveur non plus ; pas de fichier `auth_middleware` complexe avec JWT/sessions — l'app n'a aucun compte utilisateur, donc une simple clé API partagée suffit et reste cohérent avec "pas de sur-ingénierie"
+
+### Ce qui reste pour que l'envoi de message fonctionne end-to-end
+- [ ] Créer le projet Firebase (voir section Environnement ci-dessus) et déposer `server/firebase-service-account.json`
+- [ ] `cd server && cp .env.example .env` puis remplir `FIREBASE_SERVICE_ACCOUNT_PATH` (et `RELAY_API_KEY` recommandé dès qu'exposé publiquement)
+- [ ] Lancer en local : `npm start` (ou `docker compose up` si Redis nécessaire pour le registre optionnel — pas requis pour l'envoi simple)
+- [ ] Configurer `RELAY_BASE_URL` côté Flutter (`lib/config/env_config.dart`, via `--dart-define=RELAY_BASE_URL=https://...`) pour pointer vers le relais déployé
+- [ ] Test end-to-end réel jamais fait (nécessite Firebase + Android SDK + deux devices/émulateurs appairés) — tout le reste (unit/widget/serveur) est vert
 
 ## ⬜ PHASE 5 — Sideloading & Déploiement — **PAS COMMENCÉE**
 
